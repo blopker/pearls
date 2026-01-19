@@ -4,14 +4,9 @@ use crate::ready::compute_blocked_optimized;
 use crate::store;
 use anyhow::Result;
 
+#[derive(Default)]
 pub struct BlockedOptions {
     pub json: bool,
-}
-
-impl Default for BlockedOptions {
-    fn default() -> Self {
-        Self { json: false }
-    }
 }
 
 /// Show issues that are blocked

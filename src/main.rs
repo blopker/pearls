@@ -324,11 +324,11 @@ enum LabelCommands {
 }
 
 fn parse_status(s: &str) -> Result<Status> {
-    Status::from_str(s).ok_or_else(|| anyhow::anyhow!("Invalid status: {}. Use: open, in_progress, closed", s))
+    Status::parse(s).ok_or_else(|| anyhow::anyhow!("Invalid status: {}. Use: open, in_progress, closed", s))
 }
 
 fn parse_issue_type(s: &str) -> Result<IssueType> {
-    IssueType::from_str(s).ok_or_else(|| anyhow::anyhow!("Invalid type: {}. Use: bug, feature, task, epic", s))
+    IssueType::parse(s).ok_or_else(|| anyhow::anyhow!("Invalid type: {}. Use: bug, feature, task, epic", s))
 }
 
 fn main() -> Result<()> {

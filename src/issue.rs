@@ -21,7 +21,7 @@ impl Status {
         }
     }
 
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
             "open" | "o" => Some(Status::Open),
             "in_progress" | "in-progress" | "i" => Some(Status::InProgress),
@@ -60,7 +60,7 @@ impl IssueType {
         }
     }
 
-    pub fn from_str(s: &str) -> Option<Self> {
+    pub fn parse(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
             "bug" | "b" => Some(IssueType::Bug),
             "feature" | "f" => Some(IssueType::Feature),

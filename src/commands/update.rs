@@ -3,6 +3,7 @@ use crate::output::{format_issue_line, output_issue_json};
 use crate::store;
 use anyhow::Result;
 
+#[derive(Default)]
 pub struct UpdateOptions {
     pub id: String,
     pub title: Option<String>,
@@ -15,24 +16,6 @@ pub struct UpdateOptions {
     pub parent: Option<String>,
     pub clear_parent: bool,
     pub json: bool,
-}
-
-impl Default for UpdateOptions {
-    fn default() -> Self {
-        Self {
-            id: String::new(),
-            title: None,
-            description: None,
-            status: None,
-            priority: None,
-            issue_type: None,
-            assignee: None,
-            clear_assignee: false,
-            parent: None,
-            clear_parent: false,
-            json: false,
-        }
-    }
 }
 
 /// Update an existing issue
@@ -109,12 +92,10 @@ pub fn run(options: UpdateOptions) -> Result<()> {
         } else {
             println!("Updated: {}", format_issue_line(&issue));
         }
+    } else if options.json {
+        println!("{}", output_issue_json(&issue));
     } else {
-        if options.json {
-            println!("{}", output_issue_json(&issue));
-        } else {
-            println!("No changes made.");
-        }
+        println!("No changes made.");
     }
 
     Ok(())

@@ -4,6 +4,7 @@ use crate::output::{format_issue_line, output_issues_json};
 use crate::store;
 use anyhow::Result;
 
+#[derive(Default)]
 pub struct ListOptions {
     pub status: Option<Status>,
     pub priority: Option<u8>,
@@ -13,21 +14,6 @@ pub struct ListOptions {
     pub parent: Option<String>,
     pub roots: bool,
     pub json: bool,
-}
-
-impl Default for ListOptions {
-    fn default() -> Self {
-        Self {
-            status: None,
-            priority: None,
-            issue_type: None,
-            assignee: None,
-            label: None,
-            parent: None,
-            roots: false,
-            json: false,
-        }
-    }
 }
 
 /// List issues with optional filters

@@ -156,7 +156,7 @@ pub fn count_matching(path: &Path, needle: &str) -> Result<usize> {
 
     let count = reader
         .lines()
-        .filter_map(|l| l.ok())
+        .map_while(Result::ok)
         .filter(|l| !l.trim().is_empty())
         .filter(|l| line_contains(l, needle))
         .count();
@@ -175,7 +175,7 @@ pub fn count_all(path: &Path) -> Result<usize> {
 
     let count = reader
         .lines()
-        .filter_map(|l| l.ok())
+        .map_while(Result::ok)
         .filter(|l| !l.trim().is_empty())
         .count();
 

@@ -4,14 +4,9 @@ use crate::ready::{compute_blocked, compute_ready};
 use crate::store;
 use anyhow::Result;
 
+#[derive(Default)]
 pub struct StatsOptions {
     pub json: bool,
-}
-
-impl Default for StatsOptions {
-    fn default() -> Self {
-        Self { json: false }
-    }
 }
 
 /// Show statistics about issues
