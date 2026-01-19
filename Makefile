@@ -12,7 +12,7 @@ release:
 	cargo build --release
 
 # Run tests
-test:
+test: check
 	cargo test
 
 # Run clippy and check
