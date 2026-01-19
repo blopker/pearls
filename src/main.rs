@@ -1,3 +1,516 @@
-fn main() {
-    println!("Hello, world!");
+use anyhow::Result;
+use clap::{Parser, Subcommand};
+
+use pearls::commands::{
+    blocked, children, close, create, delete, dep, init, label, list, ready, reopen, show, stats,
+    update,
+};
+use pearls::issue::{IssueType, Status};
+
+#[derive(Parser)]
+#[command(name = "pearl")]
+#[command(author, version, about = "A simple, daemon-less issue tracker", long_about = None)]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Initialize a new pearls repository
+    Init,
+
+    /// Create a new issue
+    Create {
+        /// Issue title
+        title: String,
+
+        /// Description (markdown)
+        #[arg(short, long)]
+        description: Option<String>,
+
+        /// Priority (0-4, default: 2)
+        #[arg(short, long, default_value = "2")]
+        priority: u8,
+
+        /// Issue type (bug, feature, task, epic)
+        #[arg(short = 't', long = "type", default_value = "task")]
+        issue_type: String,
+
+        /// Assignee
+        #[arg(short, long)]
+        assignee: Option<String>,
+
+        /// Labels (comma-separated)
+        #[arg(short, long)]
+        labels: Option<String>,
+
+        /// Parent issue ID
+        #[arg(long)]
+        parent: Option<String>,
+
+        /// Blocker issue ID (can be repeated)
+        #[arg(long = "blocked-by")]
+        blocked_by: Vec<String>,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Show issue details
+    Show {
+        /// Issue ID
+        id: String,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// List issues
+    List {
+        /// Filter by status (open, in_progress, closed)
+        #[arg(short, long)]
+        status: Option<String>,
+
+        /// Filter by priority (0-4)
+        #[arg(short, long)]
+        priority: Option<u8>,
+
+        /// Filter by type (bug, feature, task, epic)
+        #[arg(short = 't', long = "type")]
+        issue_type: Option<String>,
+
+        /// Filter by assignee
+        #[arg(short, long)]
+        assignee: Option<String>,
+
+        /// Filter by label
+        #[arg(short, long)]
+        label: Option<String>,
+
+        /// Show children of this issue
+        #[arg(long)]
+        parent: Option<String>,
+
+        /// Show only root issues (no parent)
+        #[arg(long)]
+        roots: bool,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Update an issue
+    Update {
+        /// Issue ID
+        id: String,
+
+        /// New title
+        #[arg(long)]
+        title: Option<String>,
+
+        /// New description
+        #[arg(short, long)]
+        description: Option<String>,
+
+        /// New status (open, in_progress, closed)
+        #[arg(short, long)]
+        status: Option<String>,
+
+        /// New priority (0-4)
+        #[arg(short, long)]
+        priority: Option<u8>,
+
+        /// New type (bug, feature, task, epic)
+        #[arg(short = 't', long = "type")]
+        issue_type: Option<String>,
+
+        /// New assignee
+        #[arg(short, long)]
+        assignee: Option<String>,
+
+        /// Clear assignee
+        #[arg(long)]
+        clear_assignee: bool,
+
+        /// New parent issue ID
+        #[arg(long)]
+        parent: Option<String>,
+
+        /// Clear parent
+        #[arg(long)]
+        clear_parent: bool,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Close issue(s)
+    Close {
+        /// Issue ID(s)
+        ids: Vec<String>,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Reopen a closed issue
+    Reopen {
+        /// Issue ID
+        id: String,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Delete an issue
+    Delete {
+        /// Issue ID
+        id: String,
+
+        /// Force delete even if has children or dependents
+        #[arg(short, long)]
+        force: bool,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Show issues ready to work on
+    Ready {
+        /// Maximum number of results
+        #[arg(short, long, default_value = "10")]
+        limit: usize,
+
+        /// Filter by priority
+        #[arg(short, long)]
+        priority: Option<u8>,
+
+        /// Filter by assignee
+        #[arg(short, long)]
+        assignee: Option<String>,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Show blocked issues
+    Blocked {
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Show children of an issue
+    Children {
+        /// Parent issue ID
+        id: String,
+
+        /// Show recursive tree
+        #[arg(short, long)]
+        recursive: bool,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Manage dependencies
+    Dep {
+        #[command(subcommand)]
+        action: DepCommands,
+    },
+
+    /// Manage labels
+    Label {
+        #[command(subcommand)]
+        action: LabelCommands,
+    },
+
+    /// Show statistics
+    Stats {
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum DepCommands {
+    /// Add a dependency
+    Add {
+        /// Issue ID
+        id: String,
+
+        /// Issue that blocks this one
+        #[arg(long = "blocked-by")]
+        blocked_by: Option<String>,
+
+        /// Related issue
+        #[arg(long)]
+        related: Option<String>,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Remove a dependency
+    Rm {
+        /// Issue ID
+        id: String,
+
+        /// Remove blocker
+        #[arg(long = "blocked-by")]
+        blocked_by: Option<String>,
+
+        /// Remove related link
+        #[arg(long)]
+        related: Option<String>,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Show dependency tree
+    Tree {
+        /// Issue ID
+        id: String,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum LabelCommands {
+    /// Add label(s) to an issue
+    Add {
+        /// Issue ID
+        id: String,
+
+        /// Label(s) to add
+        #[arg(required = true)]
+        labels: Vec<String>,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Remove label(s) from an issue
+    Rm {
+        /// Issue ID
+        id: String,
+
+        /// Label(s) to remove
+        #[arg(required = true)]
+        labels: Vec<String>,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+fn parse_status(s: &str) -> Result<Status> {
+    Status::from_str(s).ok_or_else(|| anyhow::anyhow!("Invalid status: {}. Use: open, in_progress, closed", s))
+}
+
+fn parse_issue_type(s: &str) -> Result<IssueType> {
+    IssueType::from_str(s).ok_or_else(|| anyhow::anyhow!("Invalid type: {}. Use: bug, feature, task, epic", s))
+}
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+
+    match cli.command {
+        Commands::Init => init::run(),
+
+        Commands::Create {
+            title,
+            description,
+            priority,
+            issue_type,
+            assignee,
+            labels,
+            parent,
+            blocked_by,
+            json,
+        } => {
+            let labels_vec = labels
+                .map(|l| l.split(',').map(|s| s.trim().to_string()).collect())
+                .unwrap_or_default();
+
+            create::run(create::CreateOptions {
+                title,
+                description,
+                priority,
+                issue_type: parse_issue_type(&issue_type)?,
+                assignee,
+                labels: labels_vec,
+                parent,
+                blocked_by,
+                json,
+            })
+        }
+
+        Commands::Show { id, json } => show::run(show::ShowOptions { id, json }),
+
+        Commands::List {
+            status,
+            priority,
+            issue_type,
+            assignee,
+            label,
+            parent,
+            roots,
+            json,
+        } => {
+            let status = status.map(|s| parse_status(&s)).transpose()?;
+            let issue_type = issue_type.map(|t| parse_issue_type(&t)).transpose()?;
+
+            list::run(list::ListOptions {
+                status,
+                priority,
+                issue_type,
+                assignee,
+                label,
+                parent,
+                roots,
+                json,
+            })
+        }
+
+        Commands::Update {
+            id,
+            title,
+            description,
+            status,
+            priority,
+            issue_type,
+            assignee,
+            clear_assignee,
+            parent,
+            clear_parent,
+            json,
+        } => {
+            let status = status.map(|s| parse_status(&s)).transpose()?;
+            let issue_type = issue_type.map(|t| parse_issue_type(&t)).transpose()?;
+
+            update::run(update::UpdateOptions {
+                id,
+                title,
+                description,
+                status,
+                priority,
+                issue_type,
+                assignee,
+                clear_assignee,
+                parent,
+                clear_parent,
+                json,
+            })
+        }
+
+        Commands::Close { ids, json } => {
+            if ids.is_empty() {
+                anyhow::bail!("At least one issue ID is required");
+            }
+            close::run(close::CloseOptions { ids, json })
+        }
+
+        Commands::Reopen { id, json } => reopen::run(reopen::ReopenOptions { id, json }),
+
+        Commands::Delete { id, force, json } => {
+            delete::run(delete::DeleteOptions { id, force, json })
+        }
+
+        Commands::Ready {
+            limit,
+            priority,
+            assignee,
+            json,
+        } => ready::run(ready::ReadyOptions {
+            limit,
+            priority,
+            assignee,
+            json,
+        }),
+
+        Commands::Blocked { json } => blocked::run(blocked::BlockedOptions { json }),
+
+        Commands::Children { id, recursive, json } => {
+            children::run(children::ChildrenOptions { id, recursive, json })
+        }
+
+        Commands::Dep { action } => match action {
+            DepCommands::Add {
+                id,
+                blocked_by,
+                related,
+                json,
+            } => {
+                if blocked_by.is_none() && related.is_none() {
+                    anyhow::bail!("At least one of --blocked-by or --related is required");
+                }
+                dep::run(dep::DepOptions {
+                    action: dep::DepAction::Add {
+                        id,
+                        blocked_by,
+                        related,
+                    },
+                    json,
+                })
+            }
+
+            DepCommands::Rm {
+                id,
+                blocked_by,
+                related,
+                json,
+            } => {
+                if blocked_by.is_none() && related.is_none() {
+                    anyhow::bail!("At least one of --blocked-by or --related is required");
+                }
+                dep::run(dep::DepOptions {
+                    action: dep::DepAction::Remove {
+                        id,
+                        blocked_by,
+                        related,
+                    },
+                    json,
+                })
+            }
+
+            DepCommands::Tree { id, json } => dep::run(dep::DepOptions {
+                action: dep::DepAction::Tree { id },
+                json,
+            }),
+        },
+
+        Commands::Label { action } => match action {
+            LabelCommands::Add { id, labels, json } => label::run(label::LabelOptions {
+                action: label::LabelAction::Add { id, labels },
+                json,
+            }),
+
+            LabelCommands::Rm { id, labels, json } => label::run(label::LabelOptions {
+                action: label::LabelAction::Remove { id, labels },
+                json,
+            }),
+        },
+
+        Commands::Stats { json } => stats::run(stats::StatsOptions { json }),
+    }
 }
