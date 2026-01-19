@@ -599,34 +599,6 @@ Notably absent: no `regex`, no `grep-*` crates. All our filtering is literal sub
 
 ---
 
-## Out of Scope (v1)
-
-1. **Daemon** — Stateless CLI only
-2. **SQLite cache** — JSONL is the only storage
-3. **Auto-sync** — User manages git
-4. **MCP server** — CLI only
-5. **Compaction** — Delete old issues manually
-6. **Comments** — Use description field
-7. **Audit log** — Git history is the audit log
-8. **Templates** — Copy-paste or scripts
-9. **Web UI** — CLI only
-10. **Multi-repo** — One `.pearls/` per repo
-
----
-
-## Future (v2+)
-
-If needed later:
-
-1. **SQLite cache**: `pearl --cache` flag for huge repos
-2. **MCP server**: For Claude Desktop
-3. **Watch mode**: `pearl watch` for live reload
-4. **GitHub import**: `pearl import --github`
-
-But start simple.
-
----
-
 ## Summary
 
 | Aspect | Beads | Pearls |
