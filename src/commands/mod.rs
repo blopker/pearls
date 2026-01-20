@@ -9,6 +9,7 @@ pub mod label;
 pub mod list;
 pub mod ready;
 pub mod reopen;
+pub mod search;
 pub mod show;
 pub mod stats;
 pub mod update;

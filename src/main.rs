@@ -3,8 +3,8 @@ use clap::{CommandFactory, Parser, Subcommand};
 use clap_complete::{generate, Shell};
 
 use pearls::commands::{
-    blocked, children, close, create, delete, dep, init, label, list, ready, reopen, show, stats,
-    update,
+    blocked, children, close, create, delete, dep, init, label, list, ready, reopen, search, show,
+    stats, update,
 };
 use pearls::issue::{IssueType, Status};
 
@@ -63,6 +63,16 @@ enum Commands {
     Show {
         /// Issue ID
         id: String,
+
+        /// Output as JSON
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Search issues by title and description
+    Search {
+        /// Search query
+        query: String,
 
         /// Output as JSON
         #[arg(long)]
@@ -374,6 +384,8 @@ fn main() -> Result<()> {
         }
 
         Commands::Show { id, json } => show::run(show::ShowOptions { id, json }),
+
+        Commands::Search { query, json } => search::run(search::SearchOptions { query, json }),
 
         Commands::List {
             status,
