@@ -4,7 +4,11 @@
       "Bash(cargo build:*)",
       "Bash(cargo test:*)",
       "Bash(./target/debug/pearl:*)",
-      "Bash(command make help)"
+      "Bash(command make help)",
+      "Bash(pearl show:*)",
+      "Bash(pearl update:*)",
+      "Bash(pearl completions:*)",
+      "Bash(pearl close:*)"
     ]
   }
 }

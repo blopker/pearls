@@ -24,6 +24,21 @@ cargo build --release
 ./target/release/pearl --help
 ```
 
+## Shell Completions
+
+Generate completions for your shell:
+
+```bash
+# Bash - add to ~/.bashrc
+eval "$(pearl completions bash)"
+
+# Zsh - add to ~/.zshrc
+eval "$(pearl completions zsh)"
+
+# Fish - save to completions directory
+pearl completions fish > ~/.config/fish/completions/pearl.fish
+```
+
 ## Quick Start
 
 ```bash

@@ -1,5 +1,6 @@
 use anyhow::Result;
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
+use clap_complete::{generate, Shell};
 
 use pearls::commands::{
     blocked, children, close, create, delete, dep, init, label, list, ready, reopen, show, stats,
@@ -240,6 +241,13 @@ enum Commands {
         /// Output as JSON
         #[arg(long)]
         json: bool,
+    },
+
+    /// Generate shell completions
+    Completions {
+        /// Shell to generate completions for
+        #[arg(value_enum)]
+        shell: Shell,
     },
 }
 
@@ -512,5 +520,11 @@ fn main() -> Result<()> {
         },
 
         Commands::Stats { json } => stats::run(stats::StatsOptions { json }),
+
+        Commands::Completions { shell } => {
+            let mut cmd = Cli::command();
+            generate(shell, &mut cmd, "pearl", &mut std::io::stdout());
+            Ok(())
+        }
     }
 }

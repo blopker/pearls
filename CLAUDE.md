@@ -12,7 +12,7 @@ command make check    # Run clippy
 
 ## Issue Tracking
 
-This project uses `pearl` (itself!) for issue tracking. The binary `pearl`.
+This project uses `pearl` (itself!) for issue tracking. The binary is `pearl`. If you make changes to this repo and want to test the changes, you'll need to run `make install` first.
 
 ### Before starting work
 ```bash
