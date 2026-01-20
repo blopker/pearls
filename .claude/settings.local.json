@@ -8,7 +8,8 @@
       "Bash(pearl show:*)",
       "Bash(pearl update:*)",
       "Bash(pearl completions:*)",
-      "Bash(pearl close:*)"
+      "Bash(pearl close:*)",
+      "Bash(cargo update:*)"
     ]
   }
 }
