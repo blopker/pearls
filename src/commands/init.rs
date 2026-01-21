@@ -21,10 +21,14 @@ const CLAUDE_SETTINGS: &str = r#"{
 /// Initialize a new pearls repository in the current directory
 pub fn run() -> Result<()> {
     let current_dir = env::current_dir()?;
-    let pearls_dir = store::init_repository(&current_dir)?;
+    let (pearls_dir, is_new) = store::init_repository(&current_dir)?;
 
-    println!("Initialized pearls repository in {}", pearls_dir.display());
-    println!("Issues will be stored in {}/issues.jsonl", pearls_dir.display());
+    if is_new {
+        println!("Initialized pearls repository in {}", pearls_dir.display());
+        println!("Issues will be stored in {}/issues.jsonl", pearls_dir.display());
+    } else {
+        println!("Updated templates in {}", pearls_dir.display());
+    }
 
     // Append reference to project CLAUDE.md
     let claude_md_path = current_dir.join("CLAUDE.md");

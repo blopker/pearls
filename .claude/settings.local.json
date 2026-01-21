@@ -4,16 +4,12 @@
       "Bash(cargo build:*)",
       "Bash(cargo test:*)",
       "Bash(./target/debug/pearl:*)",
-      "Bash(command make help)",
-      "Bash(pearl show:*)",
-      "Bash(pearl update:*)",
-      "Bash(pearl completions:*)",
-      "Bash(pearl close:*)",
+      "Bash(command make:*)",
       "Bash(cargo update:*)",
-      "Bash(command make check)",
       "Bash(cargo clippy:*)",
       "Bash(cargo check:*)",
-      "Bash(bash -c:*)"
+      "Bash(bash -c:*)",
+      "Bash(pearl:*)"
     ]
   }
 }

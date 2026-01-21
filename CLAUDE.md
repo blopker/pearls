@@ -48,3 +48,8 @@ pearl stats
 - Create issues for any bugs or improvements discovered during development
 - Update issue status when starting/completing work
 - Use appropriate priorities: P0=critical, P1=high, P2=medium, P3=low, P4=backlog
+
+
+# Testing
+
+Use the folder `tmp_test` in this repo when doing final testing on the CLI. This folder is git ignored.

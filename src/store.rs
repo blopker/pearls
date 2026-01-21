@@ -78,24 +78,25 @@ pub fn issues_path() -> Result<PathBuf> {
 }
 
 /// Initialize a new pearls repository in the current directory
-pub fn init_repository(path: &Path) -> Result<PathBuf> {
+/// If the repository already exists, updates templates but preserves issue data
+/// Returns (path, is_new) tuple indicating if this was a fresh init
+pub fn init_repository(path: &Path) -> Result<(PathBuf, bool)> {
     let pearls_dir = path.join(PEARLS_DIR);
-
-    if pearls_dir.exists() {
-        anyhow::bail!("Pearls repository already exists at {}", pearls_dir.display());
-    }
+    let is_new = !pearls_dir.exists();
 
     fs::create_dir_all(&pearls_dir)?;
 
-    // Create empty issues file
+    // Create empty issues file only if it doesn't exist (preserve existing data)
     let issues_file = pearls_dir.join(ISSUES_FILE);
-    File::create(&issues_file)?;
+    if !issues_file.exists() {
+        File::create(&issues_file)?;
+    }
 
-    // Create CLAUDE.md with instructions for AI assistants
+    // Always update CLAUDE.md with latest instructions
     let claude_md_file = pearls_dir.join(CLAUDE_MD_FILE);
     fs::write(&claude_md_file, CLAUDE_MD_CONTENT)?;
 
-    Ok(pearls_dir)
+    Ok((pearls_dir, is_new))
 }
 
 /// Load all issues from the JSONL file
