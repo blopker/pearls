@@ -9,7 +9,11 @@
       "Bash(pearl update:*)",
       "Bash(pearl completions:*)",
       "Bash(pearl close:*)",
-      "Bash(cargo update:*)"
+      "Bash(cargo update:*)",
+      "Bash(command make check)",
+      "Bash(cargo clippy:*)",
+      "Bash(cargo check:*)",
+      "Bash(bash -c:*)"
     ]
   }
 }

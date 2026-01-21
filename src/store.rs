@@ -9,6 +9,49 @@ use std::path::{Path, PathBuf};
 pub const PEARLS_DIR: &str = ".pearls";
 /// The default issues file name
 pub const ISSUES_FILE: &str = "issues.jsonl";
+/// The Claude instructions file name
+pub const CLAUDE_MD_FILE: &str = "CLAUDE.md";
+
+/// Default CLAUDE.md content for AI assistants
+pub const CLAUDE_MD_CONTENT: &str = r#"# Pearl Issue Tracking
+
+This project uses `pearl` for issue tracking - a daemon-less, file-based issue tracker.
+
+## Before starting work
+```bash
+pearl ready           # See what's ready to work on
+pearl list -s open    # List all open issues
+```
+
+## When starting a task
+```bash
+pearl update <ID> -s in_progress
+```
+
+## When completing a task
+```bash
+pearl close <ID>
+```
+
+## Creating new issues for bugs/features discovered
+```bash
+pearl create "Title" -t bug -p 1      # Bug, high priority
+pearl create "Title" -t feature -p 2  # Feature, medium priority
+pearl create "Title" -t task          # Task (default)
+```
+
+## Checking project status
+```bash
+pearl stats
+```
+
+## Guidelines
+
+- Check `pearl ready` at the start of a session to see available work
+- Create issues for any bugs or improvements discovered during development
+- Update issue status when starting/completing work
+- Use appropriate priorities: P0=critical, P1=high, P2=medium, P3=low, P4=backlog
+"#;
 
 /// Find the pearls directory by walking up from the current directory
 pub fn find_pearls_dir() -> Result<PathBuf> {
@@ -47,6 +90,10 @@ pub fn init_repository(path: &Path) -> Result<PathBuf> {
     // Create empty issues file
     let issues_file = pearls_dir.join(ISSUES_FILE);
     File::create(&issues_file)?;
+
+    // Create CLAUDE.md with instructions for AI assistants
+    let claude_md_file = pearls_dir.join(CLAUDE_MD_FILE);
+    fs::write(&claude_md_file, CLAUDE_MD_CONTENT)?;
 
     Ok(pearls_dir)
 }

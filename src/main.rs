@@ -180,10 +180,10 @@ enum Commands {
         json: bool,
     },
 
-    /// Delete an issue
+    /// Delete issue(s)
     Delete {
-        /// Issue ID
-        id: String,
+        /// Issue ID(s)
+        ids: Vec<String>,
 
         /// Force delete even if has children or dependents
         #[arg(short, long)]
@@ -452,8 +452,11 @@ fn main() -> Result<()> {
 
         Commands::Reopen { id, json } => reopen::run(reopen::ReopenOptions { id, json }),
 
-        Commands::Delete { id, force, json } => {
-            delete::run(delete::DeleteOptions { id, force, json })
+        Commands::Delete { ids, force, json } => {
+            if ids.is_empty() {
+                anyhow::bail!("At least one issue ID is required");
+            }
+            delete::run(delete::DeleteOptions { ids, force, json })
         }
 
         Commands::Ready {
