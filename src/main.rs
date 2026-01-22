@@ -3,8 +3,8 @@ use clap::{CommandFactory, Parser, Subcommand};
 use clap_complete::{generate, Shell};
 
 use pearls::commands::{
-    blocked, children, close, create, delete, dep, init, label, list, ready, reopen, search, show,
-    stats, update,
+    blocked, children, close, complete, create, delete, dep, init, label, list, ready, reopen,
+    search, show, stats, update,
 };
 use pearls::issue::{IssueType, Status};
 
@@ -258,6 +258,22 @@ enum Commands {
         /// Shell to generate completions for
         #[arg(value_enum)]
         shell: Shell,
+    },
+
+    /// Internal: generate dynamic completions for issue IDs
+    #[command(hide = true)]
+    #[command(name = "_complete")]
+    Complete {
+        /// Type of completion (currently only "ids")
+        kind: String,
+
+        /// Partial input to complete
+        #[arg(default_value = "")]
+        partial: String,
+
+        /// Shell format (bash, zsh, fish)
+        #[arg(short, long, default_value = "bash")]
+        format: String,
     },
 }
 
@@ -540,6 +556,23 @@ fn main() -> Result<()> {
             let mut cmd = Cli::command();
             generate(shell, &mut cmd, "pearl", &mut std::io::stdout());
             Ok(())
+        }
+
+        Commands::Complete {
+            kind,
+            partial,
+            format,
+        } => {
+            if kind != "ids" {
+                return Ok(()); // Silently ignore unknown completion types
+            }
+            let fmt: complete::CompletionFormat = format
+                .parse()
+                .unwrap_or_default();
+            complete::run(complete::CompleteOptions {
+                partial,
+                format: fmt,
+            })
         }
     }
 }

@@ -1,6 +1,7 @@
 pub mod blocked;
 pub mod children;
 pub mod close;
+pub mod complete;
 pub mod create;
 pub mod delete;
 pub mod dep;
