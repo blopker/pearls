@@ -1,12 +1,19 @@
 use anyhow::Result;
-use clap::{CommandFactory, Parser, Subcommand};
-use clap_complete::{generate, Shell};
+use clap::{Parser, Subcommand, ValueEnum};
 
 use pearls::commands::{
     blocked, children, close, complete, create, delete, dep, init, label, list, ready, reopen,
     search, show, stats, update,
 };
+use pearls::completions;
 use pearls::issue::{IssueType, Status};
+
+#[derive(Clone, Copy, ValueEnum)]
+enum CompletionShell {
+    Bash,
+    Zsh,
+    Fish,
+}
 
 #[derive(Parser)]
 #[command(name = "pearl")]
@@ -257,7 +264,7 @@ enum Commands {
     Completions {
         /// Shell to generate completions for
         #[arg(value_enum)]
-        shell: Shell,
+        shell: CompletionShell,
     },
 
     /// Internal: generate dynamic completions for issue IDs
@@ -553,8 +560,12 @@ fn main() -> Result<()> {
         Commands::Stats { json } => stats::run(stats::StatsOptions { json }),
 
         Commands::Completions { shell } => {
-            let mut cmd = Cli::command();
-            generate(shell, &mut cmd, "pearl", &mut std::io::stdout());
+            let script = match shell {
+                CompletionShell::Bash => completions::generate_bash(),
+                CompletionShell::Zsh => completions::generate_zsh(),
+                CompletionShell::Fish => completions::generate_fish(),
+            };
+            print!("{}", script);
             Ok(())
         }
 

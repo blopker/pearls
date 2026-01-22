@@ -1,4 +1,5 @@
 pub mod commands;
+pub mod completions;
 pub mod filter;
 pub mod id;
 pub mod issue;
