@@ -281,6 +281,14 @@ enum Commands {
         /// Shell format (bash, zsh, fish)
         #[arg(short, long, default_value = "bash")]
         format: String,
+
+        /// Only show issues with these statuses (comma-separated)
+        #[arg(long)]
+        only_status: Option<String>,
+
+        /// Exclude issues with these statuses (comma-separated)
+        #[arg(long)]
+        exclude_status: Option<String>,
     },
 }
 
@@ -573,16 +581,24 @@ fn main() -> Result<()> {
             kind,
             partial,
             format,
+            only_status,
+            exclude_status,
         } => {
             if kind != "ids" {
                 return Ok(()); // Silently ignore unknown completion types
             }
-            let fmt: complete::CompletionFormat = format
-                .parse()
-                .unwrap_or_default();
+            let fmt: complete::CompletionFormat = format.parse().unwrap_or_default();
+            let filter = if let Some(only) = only_status {
+                complete::StatusFilter::parse_only(&only)
+            } else if let Some(exclude) = exclude_status {
+                complete::StatusFilter::parse_exclude(&exclude)
+            } else {
+                complete::StatusFilter::default()
+            };
             complete::run(complete::CompleteOptions {
                 partial,
                 format: fmt,
+                filter,
             })
         }
     }

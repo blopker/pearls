@@ -85,9 +85,10 @@ pub fn generate_bash() -> &'static str {
     done
 
     # Helper function for dynamic ID completion
+    # Usage: _pearl_complete_ids [--only-status STATUS] [--exclude-status STATUS]
     _pearl_complete_ids() {
         local completions
-        completions=$(pearl _complete ids "$cur" -f bash 2>/dev/null)
+        completions=$(pearl _complete ids "$cur" -f bash "$@" 2>/dev/null)
         if [[ -n "$completions" ]]; then
             local IFS=$'\n'
             COMPREPLY=($(compgen -W "$completions" -- "$cur"))
@@ -123,7 +124,7 @@ pub fn generate_bash() -> &'static str {
                 opts="--json --help"
                 COMPREPLY=($(compgen -W "${opts}" -- "${cur}"))
             else
-                _pearl_complete_ids
+                _pearl_complete_ids --exclude-status closed
             fi
             return 0
             ;;
@@ -132,7 +133,7 @@ pub fn generate_bash() -> &'static str {
                 opts="--json --help"
                 COMPREPLY=($(compgen -W "${opts}" -- "${cur}"))
             else
-                _pearl_complete_ids
+                _pearl_complete_ids --only-status closed
             fi
             return 0
             ;;
@@ -332,205 +333,234 @@ complete -F _pearl pearl
 pub fn generate_zsh() -> &'static str {
     r##"#compdef pearl
 
+autoload -U is-at-least
+
 _pearl_complete_ids() {
-    local completions
-    completions=("${(@f)$(pearl _complete ids "$words[CURRENT]" -f zsh 2>/dev/null)}")
-    if [[ -n "$completions" ]]; then
+    local -a completions
+    local line
+    while IFS= read -r line; do
+        [[ -n "$line" ]] && completions+=("$line")
+    done < <(pearl _complete ids "${words[CURRENT]}" -f zsh "$@" 2>/dev/null)
+    if (( ${#completions} )); then
         _describe -t ids 'issue ID' completions
     fi
 }
 
+_pearl_complete_ids_open() {
+    _pearl_complete_ids --exclude-status closed
+}
+
+_pearl_complete_ids_closed() {
+    _pearl_complete_ids --only-status closed
+}
+
 _pearl() {
-    local line state
+    local context state state_descr line
+    typeset -A opt_args
 
     _arguments -C \
-        "1: :->cmds" \
+        "1: :_pearl_commands" \
         "*::arg:->args"
 
     case "$state" in
-        cmds)
-            _values "pearl command" \
-                "init[Initialize a new pearls repository]" \
-                "create[Create a new issue]" \
-                "show[Show issue details]" \
-                "search[Search issues by title and description]" \
-                "list[List issues]" \
-                "update[Update an issue]" \
-                "close[Close issue(s)]" \
-                "reopen[Reopen a closed issue]" \
-                "delete[Delete issue(s)]" \
-                "ready[Show issues ready to work on]" \
-                "blocked[Show blocked issues]" \
-                "children[Show children of an issue]" \
-                "dep[Manage dependencies]" \
-                "label[Manage labels]" \
-                "stats[Show statistics]" \
-                "completions[Generate shell completions]"
-            ;;
         args)
             case $line[1] in
                 show)
-                    _arguments \
+                    _arguments -s \
                         '--json[Output as JSON]' \
-                        '1:issue ID:_pearl_complete_ids'
+                        '(-): :_pearl_complete_ids'
                     ;;
                 update)
-                    _arguments \
-                        '--title[New title]:title:' \
-                        '-d[New description]:description:' \
-                        '--description[New description]:description:' \
-                        '-s[New status]:status:(open in_progress closed)' \
-                        '--status[New status]:status:(open in_progress closed)' \
-                        '-p[New priority]:priority:(0 1 2 3 4)' \
-                        '--priority[New priority]:priority:(0 1 2 3 4)' \
-                        '-t[New type]:type:(bug feature task epic)' \
-                        '--type[New type]:type:(bug feature task epic)' \
-                        '-a[New assignee]:assignee:' \
-                        '--assignee[New assignee]:assignee:' \
+                    _arguments -s \
+                        '--title=[New title]:title:' \
+                        '(-d --description)'{-d,--description}'=[New description]:description:' \
+                        '(-s --status)'{-s,--status}'=[New status]:status:(open in_progress closed)' \
+                        '(-p --priority)'{-p,--priority}'=[New priority]:priority:(0 1 2 3 4)' \
+                        '(-t --type)'{-t,--type}'=[New type]:type:(bug feature task epic)' \
+                        '(-a --assignee)'{-a,--assignee}'=[New assignee]:assignee:' \
                         '--clear-assignee[Clear assignee]' \
-                        '--parent[New parent issue ID]:parent ID:_pearl_complete_ids' \
+                        '--parent=[New parent issue ID]:parent ID:_pearl_complete_ids' \
                         '--clear-parent[Clear parent]' \
                         '--json[Output as JSON]' \
-                        '1:issue ID:_pearl_complete_ids'
+                        '(-): :_pearl_complete_ids'
                     ;;
                 close)
-                    _arguments \
+                    _arguments -s \
                         '--json[Output as JSON]' \
-                        '*:issue ID:_pearl_complete_ids'
+                        '*: :_pearl_complete_ids_open'
                     ;;
                 reopen)
-                    _arguments \
+                    _arguments -s \
                         '--json[Output as JSON]' \
-                        '1:issue ID:_pearl_complete_ids'
+                        '(-): :_pearl_complete_ids_closed'
                     ;;
                 delete)
-                    _arguments \
-                        '-f[Force delete]' \
-                        '--force[Force delete]' \
+                    _arguments -s \
+                        '(-f --force)'{-f,--force}'[Force delete]' \
                         '--json[Output as JSON]' \
-                        '*:issue ID:_pearl_complete_ids'
+                        '*: :_pearl_complete_ids'
                     ;;
                 children)
-                    _arguments \
-                        '-r[Show recursive tree]' \
-                        '--recursive[Show recursive tree]' \
+                    _arguments -s \
+                        '(-r --recursive)'{-r,--recursive}'[Show recursive tree]' \
                         '--json[Output as JSON]' \
-                        '1:issue ID:_pearl_complete_ids'
+                        '(-): :_pearl_complete_ids'
                     ;;
                 create)
-                    _arguments \
-                        '-d[Description]:description:' \
-                        '--description[Description]:description:' \
-                        '-p[Priority]:priority:(0 1 2 3 4)' \
-                        '--priority[Priority]:priority:(0 1 2 3 4)' \
-                        '-t[Type]:type:(bug feature task epic)' \
-                        '--type[Type]:type:(bug feature task epic)' \
-                        '-a[Assignee]:assignee:' \
-                        '--assignee[Assignee]:assignee:' \
-                        '-l[Labels]:labels:' \
-                        '--labels[Labels]:labels:' \
-                        '--parent[Parent issue ID]:parent ID:_pearl_complete_ids' \
-                        '--blocked-by[Blocker issue ID]:blocker ID:_pearl_complete_ids' \
+                    _arguments -s \
+                        '(-d --description)'{-d,--description}'=[Description]:description:' \
+                        '(-p --priority)'{-p,--priority}'=[Priority]:priority:(0 1 2 3 4)' \
+                        '(-t --type)'{-t,--type}'=[Type]:type:(bug feature task epic)' \
+                        '(-a --assignee)'{-a,--assignee}'=[Assignee]:assignee:' \
+                        '(-l --labels)'{-l,--labels}'=[Labels]:labels:' \
+                        '--parent=[Parent issue ID]:parent ID:_pearl_complete_ids' \
+                        '*--blocked-by=[Blocker issue ID]:blocker ID:_pearl_complete_ids' \
                         '--json[Output as JSON]' \
-                        '1:title:'
+                        '(-):title:'
                     ;;
                 list)
-                    _arguments \
-                        '-s[Filter by status]:status:(open in_progress closed)' \
-                        '--status[Filter by status]:status:(open in_progress closed)' \
-                        '-p[Filter by priority]:priority:(0 1 2 3 4)' \
-                        '--priority[Filter by priority]:priority:(0 1 2 3 4)' \
-                        '-t[Filter by type]:type:(bug feature task epic)' \
-                        '--type[Filter by type]:type:(bug feature task epic)' \
-                        '-a[Filter by assignee]:assignee:' \
-                        '--assignee[Filter by assignee]:assignee:' \
-                        '-l[Filter by label]:label:' \
-                        '--label[Filter by label]:label:' \
-                        '--parent[Show children of this issue]:parent ID:_pearl_complete_ids' \
+                    _arguments -s \
+                        '(-s --status)'{-s,--status}'=[Filter by status]:status:(open in_progress closed)' \
+                        '(-p --priority)'{-p,--priority}'=[Filter by priority]:priority:(0 1 2 3 4)' \
+                        '(-t --type)'{-t,--type}'=[Filter by type]:type:(bug feature task epic)' \
+                        '(-a --assignee)'{-a,--assignee}'=[Filter by assignee]:assignee:' \
+                        '(-l --label)'{-l,--label}'=[Filter by label]:label:' \
+                        '--parent=[Show children of this issue]:parent ID:_pearl_complete_ids' \
                         '--roots[Show only root issues]' \
                         '--json[Output as JSON]'
                     ;;
                 search)
-                    _arguments \
+                    _arguments -s \
                         '--json[Output as JSON]' \
-                        '1:query:'
+                        '(-):query:'
                     ;;
                 ready)
-                    _arguments \
-                        '-l[Maximum results]:limit:' \
-                        '--limit[Maximum results]:limit:' \
-                        '-p[Filter by priority]:priority:(0 1 2 3 4)' \
-                        '--priority[Filter by priority]:priority:(0 1 2 3 4)' \
-                        '-a[Filter by assignee]:assignee:' \
-                        '--assignee[Filter by assignee]:assignee:' \
+                    _arguments -s \
+                        '(-l --limit)'{-l,--limit}'=[Maximum results]:limit:' \
+                        '(-p --priority)'{-p,--priority}'=[Filter by priority]:priority:(0 1 2 3 4)' \
+                        '(-a --assignee)'{-a,--assignee}'=[Filter by assignee]:assignee:' \
                         '--json[Output as JSON]'
                     ;;
                 blocked)
-                    _arguments '--json[Output as JSON]'
+                    _arguments -s '--json[Output as JSON]'
                     ;;
                 stats)
-                    _arguments '--json[Output as JSON]'
+                    _arguments -s '--json[Output as JSON]'
+                    ;;
+                init)
+                    _arguments -s
                     ;;
                 dep)
-                    _arguments -C \
-                        "1: :->subcmd" \
-                        "*::arg:->subargs"
-                    case "$state" in
-                        subcmd)
-                            _values "dep subcommand" \
-                                "add[Add a dependency]" \
-                                "rm[Remove a dependency]" \
-                                "tree[Show dependency tree]"
-                            ;;
-                        subargs)
-                            case $line[1] in
-                                add|rm)
-                                    _arguments \
-                                        '--blocked-by[Blocker issue]:blocker ID:_pearl_complete_ids' \
-                                        '--related[Related issue]:related ID:_pearl_complete_ids' \
-                                        '--json[Output as JSON]' \
-                                        '1:issue ID:_pearl_complete_ids'
-                                    ;;
-                                tree)
-                                    _arguments \
-                                        '--json[Output as JSON]' \
-                                        '1:issue ID:_pearl_complete_ids'
-                                    ;;
-                            esac
-                            ;;
-                    esac
+                    _pearl_dep
                     ;;
                 label)
-                    _arguments -C \
-                        "1: :->subcmd" \
-                        "*::arg:->subargs"
-                    case "$state" in
-                        subcmd)
-                            _values "label subcommand" \
-                                "add[Add label(s) to an issue]" \
-                                "rm[Remove label(s) from an issue]"
-                            ;;
-                        subargs)
-                            case $line[1] in
-                                add|rm)
-                                    _arguments \
-                                        '--json[Output as JSON]' \
-                                        '1:issue ID:_pearl_complete_ids' \
-                                        '*:labels:'
-                                    ;;
-                            esac
-                            ;;
-                    esac
+                    _pearl_label
                     ;;
                 completions)
-                    _arguments '1:shell:(bash zsh fish)'
+                    _arguments -s '(-):shell:(bash zsh fish)'
                     ;;
             esac
             ;;
     esac
 }
 
-_pearl "$@"
+_pearl_commands() {
+    local -a commands
+    commands=(
+        'init:Initialize a new pearls repository'
+        'create:Create a new issue'
+        'show:Show issue details'
+        'search:Search issues by title and description'
+        'list:List issues'
+        'update:Update an issue'
+        'close:Close issue(s)'
+        'reopen:Reopen a closed issue'
+        'delete:Delete issue(s)'
+        'ready:Show issues ready to work on'
+        'blocked:Show blocked issues'
+        'children:Show children of an issue'
+        'dep:Manage dependencies'
+        'label:Manage labels'
+        'stats:Show statistics'
+        'completions:Generate shell completions'
+    )
+    _describe -t commands 'pearl command' commands
+}
+
+_pearl_dep() {
+    local context state state_descr line
+    typeset -A opt_args
+
+    _arguments -C \
+        "1: :_pearl_dep_commands" \
+        "*::arg:->args"
+
+    case "$state" in
+        args)
+            case $line[1] in
+                add|rm)
+                    _arguments -s \
+                        '--blocked-by=[Blocker issue]:blocker ID:_pearl_complete_ids' \
+                        '--related=[Related issue]:related ID:_pearl_complete_ids' \
+                        '--json[Output as JSON]' \
+                        '(-): :_pearl_complete_ids'
+                    ;;
+                tree)
+                    _arguments -s \
+                        '--json[Output as JSON]' \
+                        '(-): :_pearl_complete_ids'
+                    ;;
+            esac
+            ;;
+    esac
+}
+
+_pearl_dep_commands() {
+    local -a commands
+    commands=(
+        'add:Add a dependency'
+        'rm:Remove a dependency'
+        'tree:Show dependency tree'
+    )
+    _describe -t commands 'dep subcommand' commands
+}
+
+_pearl_label() {
+    local context state state_descr line
+    typeset -A opt_args
+
+    _arguments -C \
+        "1: :_pearl_label_commands" \
+        "*::arg:->args"
+
+    case "$state" in
+        args)
+            case $line[1] in
+                add|rm)
+                    _arguments -s \
+                        '--json[Output as JSON]' \
+                        '(-): :_pearl_complete_ids' \
+                        '*:labels:'
+                    ;;
+            esac
+            ;;
+    esac
+}
+
+_pearl_label_commands() {
+    local -a commands
+    commands=(
+        'add:Add label(s) to an issue'
+        'rm:Remove label(s) from an issue'
+    )
+    _describe -t commands 'label subcommand' commands
+}
+
+if [ "$funcstack[1]" = "_pearl" ]; then
+    _pearl "$@"
+else
+    compdef _pearl pearl
+fi
 "##
 }
 
@@ -539,7 +569,15 @@ pub fn generate_fish() -> &'static str {
     r##"# Fish completion for pearl
 
 function __pearl_complete_ids
-    pearl _complete ids (commandline -ct) -f fish 2>/dev/null
+    pearl _complete ids (commandline -ct) -f fish $argv 2>/dev/null
+end
+
+function __pearl_complete_ids_open
+    __pearl_complete_ids --exclude-status closed
+end
+
+function __pearl_complete_ids_closed
+    __pearl_complete_ids --only-status closed
 end
 
 function __pearl_needs_command
@@ -608,12 +646,12 @@ complete -c pearl -n '__pearl_using_subcommand update' -l parent -xa '(__pearl_c
 complete -c pearl -n '__pearl_using_subcommand update' -l clear-parent -d 'Clear parent'
 complete -c pearl -n '__pearl_using_subcommand update' -l json -d 'Output as JSON'
 
-# close command - ID completion
-complete -c pearl -n '__pearl_using_subcommand close' -a '(__pearl_complete_ids)'
+# close command - ID completion (only non-closed issues)
+complete -c pearl -n '__pearl_using_subcommand close' -a '(__pearl_complete_ids_open)'
 complete -c pearl -n '__pearl_using_subcommand close' -l json -d 'Output as JSON'
 
-# reopen command - ID completion
-complete -c pearl -n '__pearl_using_subcommand reopen' -a '(__pearl_complete_ids)'
+# reopen command - ID completion (only closed issues)
+complete -c pearl -n '__pearl_using_subcommand reopen' -a '(__pearl_complete_ids_closed)'
 complete -c pearl -n '__pearl_using_subcommand reopen' -l json -d 'Output as JSON'
 
 # delete command - ID completion

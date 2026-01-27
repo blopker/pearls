@@ -1,9 +1,9 @@
-use crate::issue::Issue;
+use crate::issue::{Issue, Status};
 use crate::store;
 use anyhow::Result;
 use std::str::FromStr;
 
-const MAX_COMPLETIONS: usize = 5;
+const MAX_COMPLETIONS: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CompletionFormat {
@@ -26,9 +26,53 @@ impl FromStr for CompletionFormat {
     }
 }
 
+/// Filter for which issues to show in completions
+#[derive(Debug, Clone, Default)]
+pub struct StatusFilter {
+    /// Only show issues with these statuses (if non-empty)
+    pub only: Vec<Status>,
+    /// Exclude issues with these statuses
+    pub exclude: Vec<Status>,
+}
+
+impl StatusFilter {
+    pub fn parse_only(s: &str) -> Self {
+        let only: Vec<Status> = s
+            .split(',')
+            .filter_map(|p| Status::parse(p.trim()))
+            .collect();
+        Self {
+            only,
+            exclude: Vec::new(),
+        }
+    }
+
+    pub fn parse_exclude(s: &str) -> Self {
+        let exclude: Vec<Status> = s
+            .split(',')
+            .filter_map(|p| Status::parse(p.trim()))
+            .collect();
+        Self {
+            only: Vec::new(),
+            exclude,
+        }
+    }
+
+    pub fn matches(&self, status: Status) -> bool {
+        if !self.only.is_empty() && !self.only.contains(&status) {
+            return false;
+        }
+        if self.exclude.contains(&status) {
+            return false;
+        }
+        true
+    }
+}
+
 pub struct CompleteOptions {
     pub partial: String,
     pub format: CompletionFormat,
+    pub filter: StatusFilter,
 }
 
 /// Generate ID completions for shell tab-completion
@@ -39,7 +83,14 @@ pub fn run(options: CompleteOptions) -> Result<()> {
     };
 
     let all_issues = store::load_all(&path).unwrap_or_default();
-    let matches = find_matches(&all_issues, &options.partial);
+
+    // Apply status filter
+    let filtered: Vec<Issue> = all_issues
+        .into_iter()
+        .filter(|i| options.filter.matches(i.status))
+        .collect();
+
+    let matches = find_matches(&filtered, &options.partial);
 
     for (issue, _score) in matches.iter().take(MAX_COMPLETIONS) {
         print_completion(issue, options.format);
@@ -154,19 +205,36 @@ fn print_completion(issue: &Issue, format: CompletionFormat) {
     }
 }
 
+// ANSI color codes
+const RESET: &str = "\x1b[0m";
+const BOLD: &str = "\x1b[1m";
+const DIM: &str = "\x1b[2m";
+const RED: &str = "\x1b[31m";
+const GREEN: &str = "\x1b[32m";
+const YELLOW: &str = "\x1b[33m";
+const BLUE: &str = "\x1b[34m";
+const MAGENTA: &str = "\x1b[35m";
+const CYAN: &str = "\x1b[36m";
+
 /// Format the description shown alongside the completion
 fn format_description(issue: &Issue) -> String {
-    let status = match issue.status {
-        crate::issue::Status::Open => "open",
-        crate::issue::Status::InProgress => "in_progress",
-        crate::issue::Status::Closed => "closed",
+    let (status, status_color) = match issue.status {
+        crate::issue::Status::Open => ("open", GREEN),
+        crate::issue::Status::InProgress => ("in_progress", YELLOW),
+        crate::issue::Status::Closed => ("closed", DIM),
     };
 
-    let issue_type = match issue.issue_type {
-        crate::issue::IssueType::Bug => "bug",
-        crate::issue::IssueType::Feature => "feature",
-        crate::issue::IssueType::Task => "task",
-        crate::issue::IssueType::Epic => "epic",
+    let (issue_type, type_color) = match issue.issue_type {
+        crate::issue::IssueType::Bug => ("bug", RED),
+        crate::issue::IssueType::Feature => ("feature", MAGENTA),
+        crate::issue::IssueType::Task => ("task", BLUE),
+        crate::issue::IssueType::Epic => ("epic", CYAN),
+    };
+
+    let priority_color = match issue.priority {
+        0 | 1 => RED,
+        2 => YELLOW,
+        _ => RESET,
     };
 
     // Truncate title if too long
@@ -177,7 +245,13 @@ fn format_description(issue: &Issue) -> String {
         issue.title.clone()
     };
 
-    format!("[{}] [P{}] [{}] {}", status, issue.priority, issue_type, title)
+    format!(
+        "{status_color}[{status}]{RESET} {priority_color}[P{priority}]{RESET} {type_color}[{issue_type}]{RESET} {BOLD}{title}{RESET}",
+        status = status,
+        priority = issue.priority,
+        issue_type = issue_type,
+        title = title,
+    )
 }
 
 #[cfg(test)]
