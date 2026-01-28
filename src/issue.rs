@@ -21,6 +21,15 @@ impl Status {
         }
     }
 
+    /// Returns the JSON pattern for line-level filtering (e.g., `"s":"o"`)
+    pub fn json_pattern(&self) -> &'static str {
+        match self {
+            Status::Open => r#""s":"o""#,
+            Status::InProgress => r#""s":"i""#,
+            Status::Closed => r#""s":"c""#,
+        }
+    }
+
     pub fn parse(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
             "open" | "o" => Some(Status::Open),

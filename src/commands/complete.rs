@@ -1,6 +1,10 @@
+use crate::filter::line_contains;
 use crate::issue::{Issue, Status};
 use crate::store;
 use anyhow::Result;
+use std::collections::BinaryHeap;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::str::FromStr;
 
 const MAX_COMPLETIONS: usize = 10;
@@ -58,11 +62,32 @@ impl StatusFilter {
         }
     }
 
-    pub fn matches(&self, status: Status) -> bool {
-        if !self.only.is_empty() && !self.only.contains(&status) {
+    /// Convert to line-level patterns for fast string matching
+    pub fn to_line_patterns(&self) -> LinePatterns {
+        // JSON patterns: "s":"o" (open), "s":"i" (in_progress), "s":"c" (closed)
+        let only_patterns: Vec<&'static str> = self.only.iter().map(|s| s.json_pattern()).collect();
+        let exclude_patterns: Vec<&'static str> = self.exclude.iter().map(|s| s.json_pattern()).collect();
+        LinePatterns {
+            only: only_patterns,
+            exclude: exclude_patterns,
+        }
+    }
+}
+
+/// Patterns for fast line-level status filtering
+pub struct LinePatterns {
+    only: Vec<&'static str>,
+    exclude: Vec<&'static str>,
+}
+
+impl LinePatterns {
+    pub fn matches_line(&self, line: &str) -> bool {
+        // If we have "only" patterns, line must contain at least one
+        if !self.only.is_empty() && !self.only.iter().any(|p| line.contains(p)) {
             return false;
         }
-        if self.exclude.contains(&status) {
+        // Line must not contain any excluded patterns
+        if self.exclude.iter().any(|p| line.contains(p)) {
             return false;
         }
         true
@@ -75,52 +100,122 @@ pub struct CompleteOptions {
     pub filter: StatusFilter,
 }
 
+/// A scored issue for the priority queue
+struct ScoredIssue {
+    score: u32,
+    updated_at: chrono::DateTime<chrono::Utc>,
+    issue: Issue,
+}
+
+impl PartialEq for ScoredIssue {
+    fn eq(&self, other: &Self) -> bool {
+        self.score == other.score && self.updated_at == other.updated_at
+    }
+}
+
+impl Eq for ScoredIssue {}
+
+impl Ord for ScoredIssue {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        // Min-heap: lower scores should be at the top (to be evicted first)
+        other.score.cmp(&self.score)
+            .then_with(|| other.updated_at.cmp(&self.updated_at))
+    }
+}
+
+impl PartialOrd for ScoredIssue {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 /// Generate ID completions for shell tab-completion
+/// Uses streaming with line-level filtering to avoid parsing all JSON
 pub fn run(options: CompleteOptions) -> Result<()> {
     let path = match store::issues_path() {
         Ok(p) => p,
         Err(_) => return Ok(()), // Silently return empty completions if not in a repo
     };
 
-    let all_issues = store::load_all(&path).unwrap_or_default();
+    if !path.exists() {
+        return Ok(());
+    }
 
-    // Apply status filter
-    let filtered: Vec<Issue> = all_issues
-        .into_iter()
-        .filter(|i| options.filter.matches(i.status))
-        .collect();
+    let file = File::open(&path).ok();
+    let Some(file) = file else {
+        return Ok(());
+    };
 
-    let matches = find_matches(&filtered, &options.partial);
+    let reader = BufReader::new(file);
+    let partial_lower = options.partial.to_lowercase();
 
-    for (issue, _score) in matches.iter().take(MAX_COMPLETIONS) {
-        print_completion(issue, options.format);
+    // Build status patterns for line-level filtering
+    let status_patterns = options.filter.to_line_patterns();
+
+    // Use a min-heap bounded to MAX_COMPLETIONS
+    // We keep the lowest-scoring items at the top so we can efficiently evict them
+    let mut heap: BinaryHeap<ScoredIssue> = BinaryHeap::with_capacity(MAX_COMPLETIONS + 1);
+    let mut min_score_in_heap: u32 = 0;
+
+    for line_result in reader.lines() {
+        let Ok(line) = line_result else { continue };
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+
+        // Quick line-level status filter (before JSON parsing)
+        if !status_patterns.matches_line(line) {
+            continue;
+        }
+
+        // Quick line-level search filter (before JSON parsing)
+        // If user typed something, check if line contains it
+        if !partial_lower.is_empty() && !line_contains(&line.to_lowercase(), &partial_lower) {
+            continue;
+        }
+
+        // Now parse JSON only for lines that passed filters
+        let Ok(issue) = serde_json::from_str::<Issue>(line) else {
+            continue;
+        };
+
+        let score = score_match(&issue, &partial_lower);
+        if score == 0 {
+            continue;
+        }
+
+        // Only add to heap if score beats current minimum (or heap not full)
+        if heap.len() < MAX_COMPLETIONS || score > min_score_in_heap {
+            let updated_at = issue.updated_at;
+            heap.push(ScoredIssue { score, updated_at, issue });
+
+            // Evict lowest scorer if over capacity
+            if heap.len() > MAX_COMPLETIONS {
+                heap.pop();
+            }
+
+            // Update min score threshold
+            if heap.len() == MAX_COMPLETIONS {
+                if let Some(min) = heap.peek() {
+                    min_score_in_heap = min.score;
+                }
+            }
+        }
+    }
+
+    // Extract and sort results (highest score first)
+    let mut results: Vec<ScoredIssue> = heap.into_vec();
+    results.sort_by(|a, b| {
+        b.score.cmp(&a.score)
+            .then_with(|| b.updated_at.cmp(&a.updated_at))
+    });
+
+    for scored in results {
+        print_completion(&scored.issue, options.format);
     }
 
     Ok(())
-}
-
-/// Find matching issues, returning them sorted by relevance
-fn find_matches<'a>(issues: &'a [Issue], partial: &str) -> Vec<(&'a Issue, u32)> {
-    let partial_lower = partial.to_lowercase();
-    let mut scored: Vec<(&Issue, u32)> = issues
-        .iter()
-        .filter_map(|issue| {
-            let score = score_match(issue, &partial_lower);
-            if score > 0 {
-                Some((issue, score))
-            } else {
-                None
-            }
-        })
-        .collect();
-
-    // Sort by score descending, then by updated_at descending (most recent first)
-    scored.sort_by(|a, b| {
-        b.1.cmp(&a.1)
-            .then_with(|| b.0.updated_at.cmp(&a.0.updated_at))
-    });
-
-    scored
 }
 
 /// Score how well an issue matches the partial input
